@@ -85,7 +85,7 @@ El selector **no es autenticación**. Se conserva el modelo de acceso existente,
 | `/api/hart/comprobantes` | Preparar subida directa de factura o recibo |
 | `/api/hart/comprobantes/[id]` | Abrir/descargar PDF HART mediante URL firmada |
 | `/api/hart/rates?currency=EUR` | Consultar tasa a USD; también BOB y USD |
-| `/api/hart/export` | Excel HART, con resumen y detalle separados |
+| `/api/hart/export?lang=es\|en` | Excel HART estilo STLC (ES/EN con traducción automática), resumen de monedas/tipos de cambio, saldo USD y firma digital |
 
 Los archivos históricos siguen en `comprobantes` y `evidencias`. HART usa el bucket privado separado `hart-comprobantes`. Sus recibos se suben directamente a Storage; el servidor valida el PDF/JPG/PNG y genera el documento final. Se admiten recibos de hasta 20 MB. Los PDF protegidos se conservan tal cual, sin agregar portada, igual que en STLC; los PDF legibles conservan sus páginas originales después de la portada HART. La copia temporal se retira después del registro. Subidas abandonadas pueden dejar archivos temporales `original`; una limpieza administrativa debe limitarse a IDs sin registro y cargas ya vencidas.
 

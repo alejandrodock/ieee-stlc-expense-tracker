@@ -66,6 +66,16 @@ test('mobile project switch, STLC isolation, EUR receipt, USD 18 affidavit and o
   expect(affidavit.getSubject()).toBe('IEEE Expense Affidavit');
   expect(affidavit.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length).toBeGreaterThan(0);
   expect((await (await request.get('/api/gastos')).json())).toEqual(old);
+  await page.getByRole('button', { name: /Exportar Excel/ }).click();
+  await expect(page.getByRole('menuitem', { name: /Español/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /English/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const exportEs = await request.get('/api/hart/export?lang=es');
+  expect(exportEs.ok()).toBeTruthy();
+  expect(exportEs.headers()['content-disposition']).toContain('Rendicion_IEEE_HART_2026.xlsx');
+  const exportEn = await request.get('/api/hart/export?lang=en');
+  expect(exportEn.ok()).toBeTruthy();
+  expect(exportEn.headers()['content-disposition']).toContain('Expense_Report_IEEE_HART_2026.xlsx');
   await page.screenshot({ path: 'test-results/hart-mobile.png', fullPage: true });
 
   await page.route('**/api/hart/rates?currency=BOB', route => route.fulfill({ status: 503, json: { error: 'Sin conexión: introduce una tasa manual.' } }));

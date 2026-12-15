@@ -1,7 +1,12 @@
 export const PROJECT = 'HART' as const;
+export type Lang = 'es' | 'en';
 export const DEFAULT_BUDGET_USD = 9000;
 export const CURRENCIES = ['USD', 'EUR', 'BOB'] as const;
 export type Currency = typeof CURRENCIES[number];
+export const CURRENCY_LABELS: Record<Lang, Record<Currency, string>> = {
+  es: { USD: 'USD — Dólar estadounidense', EUR: 'EUR — Euro', BOB: 'BOB — Boliviano' },
+  en: { USD: 'USD — US Dollar', EUR: 'EUR — Euro', BOB: 'BOB — Bolivian Boliviano' },
+};
 export const CATEGORIES = [
   ['vuelos', 'Pasajes y Vuelos Internacionales'],
   ['alojamiento', 'Alojamiento e Hospedaje'],
@@ -12,7 +17,40 @@ export const CATEGORIES = [
   ['seguros', 'Seguros de Viaje y Visados'],
   ['menores', 'Gastos Menores / Imprevistos (<$25 USD)'],
 ] as const;
-export const categoryLabel = (key: string) => CATEGORIES.find(([id]) => id === key)?.[1] ?? key;
+export const CATEGORY_LABELS_EN: Record<string, string> = {
+  vuelos: 'International Flights & Airfare',
+  alojamiento: 'Lodging & Accommodation',
+  transporte: 'Local Transport & Trains',
+  alimentacion: 'Meals & Per Diem',
+  inscripcion: 'IEEE/ISICAS Registration & Fees',
+  materiales: 'Materials, Prototype & Components',
+  seguros: 'Travel Insurance & Visas',
+  menores: 'Minor / Incidental Expenses (<$25 USD)',
+};
+export const CATEGORY_COLORS: Record<string, string> = {
+  vuelos: '#5AA9D6',
+  alojamiento: '#9AA6D8',
+  transporte: '#6BBFA5',
+  alimentacion: '#C9A45C',
+  inscripcion: '#B58FC4',
+  materiales: '#D4875F',
+  seguros: '#D77FA1',
+  menores: '#8FB0C4',
+};
+export const RESPONSABLE_HART = {
+  nombre: 'Ivan Alejandro Mendoza Mendoza',
+  cargoEs: 'Responsable de fondos – IEEE HART 2026 (Travel Grant), Universidad Mayor de San Andrés',
+  cargoEn: 'Fund Holder – IEEE HART 2026 (Travel Grant), Universidad Mayor de San Andrés',
+  ci: '14229290',
+  membresiaIeee: '99693391',
+  correo: 'iamendoza@ieee.org',
+  celular: '+591 68108299',
+} as const;
+export const categoryLabel = (key: string, lang: Lang = 'es') => {
+  if (lang === 'en' && key in CATEGORY_LABELS_EN) return CATEGORY_LABELS_EN[key];
+  return CATEGORIES.find(([id]) => id === key)?.[1] ?? key;
+};
+export const categoryColor = (key: string) => CATEGORY_COLORS[key] ?? '#93A6BA';
 export const money = (n: number, currency = 'USD') => new Intl.NumberFormat('es-BO', { style: 'currency', currency }).format(n);
 export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 export function convertedUsd(amount: number, rate: number): number {

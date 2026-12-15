@@ -5,7 +5,7 @@ import { PDFDocument, PDFName } from 'pdf-lib';
 import ExcelJS from 'exceljs';
 import { validateExpense, convertedUsd } from '../hart-registro-fondos-ieee/src/domain.ts';
 import { buildHartPdf } from '../hart-registro-fondos-ieee/src/pdf.ts';
-import { buildHartReport } from '../hart-registro-fondos-ieee/src/report.ts';
+import { buildHartReport, hartReportFilename } from '../hart-registro-fondos-ieee/src/report.ts';
 
 function crc32(bytes) { let crc = -1; for (const b of bytes) { crc ^= b; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); } return (crc ^ -1) >>> 0; }
 function chunk(type, bytes) { const body = Buffer.concat([Buffer.from(type), bytes]); const size = Buffer.alloc(4); size.writeUInt32BE(bytes.length); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body)); return Buffer.concat([size, body, crc]); }
@@ -51,18 +51,154 @@ test('receipt is mandatory at the PDF generation boundary; valid PDFs keep their
   assert.equal(pdf.getPageCount(), 3);
   await assert.rejects(buildHartPdf(expense, { bytes: new Uint8Array([1,2,3]), mime: 'application/pdf' }));
 });
-test('Excel preserves original currency, rate, USD total and project-scoped receipt links', async () => {
-  const expense = { ...validateExpense({ ...base(), original_currency: 'EUR', original_amount: 10, exchange_rate: 1.15 }), project_id: 'HART', pdf_url: '/ignored', created_at: '2026-11-13' };
+test('Excel (ES) includes STLC-style layout, currency conversion summary, running balance, receipt links, and digital signature', async () => {
+  const eurExpense = {
+    ...validateExpense({
+      ...base(),
+      categoria: 'vuelos',
+      proveedor: 'Aerolínea Iberia',
+      descripcion: 'Pasaje aéreo internacional ida y vuelta',
+      original_currency: 'EUR',
+      original_amount: 100,
+      exchange_rate: 1.15,
+      has_receipt: true,
+      rate_source: 'api',
+      rate_date: '2026-11-13T00:00:00Z',
+    }),
+    project_id: 'HART',
+    pdf_url: '/ignored',
+    created_at: '2026-11-13T10:00:00Z',
+  };
+  const bobExpense = {
+    ...validateExpense({
+      ...base(),
+      id: '623ca6f5-70ca-4fa7-95a0-41aec20238cd',
+      fecha: '2026-11-14',
+      categoria: 'alimentacion',
+      proveedor: 'Restaurante aeropuerto',
+      descripcion: 'Almuerzo durante escala',
+      original_currency: 'BOB',
+      original_amount: 100,
+      exchange_rate: 0.14,
+      has_receipt: false,
+      signer_name: 'Ivan Mendoza',
+      rate_source: 'manual',
+      rate_date: null,
+    }),
+    project_id: 'HART',
+    pdf_url: '/ignored',
+    created_at: '2026-11-14T12:00:00Z',
+  };
+
+  assert.equal(hartReportFilename('es'), 'Rendicion_IEEE_HART_2026.xlsx');
+  assert.equal(hartReportFilename('en'), 'Expense_Report_IEEE_HART_2026.xlsx');
+
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await buildHartReport([expense], 'https://example.test'));
-  const ws = wb.getWorksheet('Gastos HART');
-  assert.equal(ws.getCell('A2').value, 'HART');
-  assert.equal(ws.getCell('C2').value, 10);
-  assert.equal(ws.getCell('D2').value, 'EUR');
-  assert.equal(ws.getCell('E2').value, 1.15);
-  assert.equal(ws.getCell('F2').value, 11.5);
-  assert.match(ws.getCell('I2').value.hyperlink, /\/api\/hart\/comprobantes\//);
-  assert.equal(wb.getWorksheet('Resumen HART').getCell('B2').value, 9000);
+  await wb.xlsx.load(await buildHartReport([eurExpense, bobExpense], 'https://example.test', {
+    budget: 9000,
+    lang: 'es',
+    firmaPng: signaturePng(),
+  }));
+  const ws = wb.getWorksheet('Rendición HART 2026');
+  assert.ok(ws, 'Spanish worksheet should exist');
+  assert.equal(ws.getCell('D12').value, 9000);
+  assert.equal(ws.getCell('J6').value.result, 129);
+  assert.equal(ws.getCell('J7').value.result, 8871);
+  assert.equal(ws.getCell('J14').value, 'EUR, BOB');
+  // Digital signature image embedded in workbook
+  assert.equal(ws.getImages().length, 1);
+
+  // Locate the EUR expense row inside DETALLE DE GASTOS
+  let eurRow;
+  let bobRow;
+  ws.eachRow((row) => {
+    if (row.getCell(4).value === 'Aerolínea Iberia') eurRow = row;
+    if (row.getCell(4).value === 'Restaurante aeropuerto') bobRow = row;
+  });
+  assert.ok(eurRow, 'EUR expense row should be present');
+  assert.equal(eurRow.getCell(6).value, 100);
+  assert.equal(eurRow.getCell(7).value, 'EUR');
+  assert.equal(eurRow.getCell(8).value, 1.15);
+  assert.match(String(eurRow.getCell(9).value), /ExchangeRate-API · 13\/11\/2026/);
+  assert.equal(eurRow.getCell(10).value, 115);
+  assert.equal(eurRow.getCell(11).value.result, 8885);
+  assert.match(eurRow.getCell(13).value.hyperlink, /https:\/\/example\.test\/api\/hart\/comprobantes\/623ca6f5-70ca-4fa7-95a0-41aec20238cc/);
+
+  assert.ok(bobRow, 'BOB expense row should be present');
+  assert.equal(bobRow.getCell(6).value, 100);
+  assert.equal(bobRow.getCell(7).value, 'BOB');
+  assert.equal(bobRow.getCell(8).value, 0.14);
+  assert.equal(bobRow.getCell(9).value, 'Manual');
+  assert.equal(bobRow.getCell(10).value, 14);
+  assert.equal(bobRow.getCell(11).value.result, 8871);
+  assert.match(String(bobRow.getCell(12).value), /Declaración jurada/);
+});
+
+test('Excel (EN) translates labels, categories, and all Spanish form text into English and embeds signature', async () => {
+  const expense = {
+    ...validateExpense({
+      ...base(),
+      categoria: 'alojamiento',
+      proveedor: 'Hotel Centro Histórico',
+      descripcion: 'Tres noches de hospedaje cerca de la sede del congreso',
+      original_currency: 'EUR',
+      original_amount: 200,
+      exchange_rate: 1.1,
+      has_receipt: true,
+      rate_source: 'api',
+      rate_date: '2026-11-15T00:00:00Z',
+    }),
+    project_id: 'HART',
+    pdf_url: '/ignored',
+    created_at: '2026-11-15T10:00:00Z',
+  };
+
+  const dict = new Map([
+    ['Hotel Centro Histórico', 'Historic Center Hotel'],
+    ['Tres noches de hospedaje cerca de la sede del congreso', 'Three nights of lodging near the conference venue'],
+  ]);
+  const requested = [];
+  const fakeTranslate = async (texts) => {
+    for (const t of texts) if (t) requested.push(t);
+    return (s) => (s ? dict.get(s.trim()) ?? s : '');
+  };
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await buildHartReport([expense], 'https://example.test', {
+    budget: 9000,
+    lang: 'en',
+    firmaPng: signaturePng(),
+    translate: fakeTranslate,
+  }));
+  const ws = wb.getWorksheet('HART Expense Report 2026');
+  assert.ok(ws, 'English worksheet should exist');
+  assert.equal(ws.getImages().length, 1);
+  assert.ok(requested.includes('Hotel Centro Histórico'));
+  assert.ok(requested.includes('Tres noches de hospedaje cerca de la sede del congreso'));
+
+  let detailRow;
+  const allText = [];
+  ws.eachRow((row) => {
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'string') allText.push(cell.value);
+    });
+    if (row.getCell(4).value === 'Historic Center Hotel') detailRow = row;
+  });
+  assert.ok(detailRow, 'Translated vendor row should exist');
+  assert.equal(detailRow.getCell(3).value, 'Lodging & Accommodation');
+  assert.equal(detailRow.getCell(5).value, 'Three nights of lodging near the conference venue');
+  assert.equal(detailRow.getCell(6).value, 200);
+  assert.equal(detailRow.getCell(7).value, 'EUR');
+  assert.equal(detailRow.getCell(8).value, 1.1);
+  assert.equal(detailRow.getCell(9).value, 'ExchangeRate-API · 2026-11-15');
+  assert.equal(detailRow.getCell(10).value, 220);
+  assert.equal(detailRow.getCell(11).value.result, 8780);
+  assert.equal(detailRow.getCell(12).value, 'Official invoice / receipt');
+  assert.equal(detailRow.getCell(13).value.text, 'View PDF');
+  assert.ok(allText.includes('FUND HOLDER INFORMATION'));
+  assert.ok(allText.includes('SUMMARY BY CURRENCY & EXCHANGE RATE'));
+  assert.ok(allText.includes('FUND HOLDER SIGNATURE'));
+  assert.ok(!allText.some((s) => /RENDICIÓN DE FONDOS|Alojamiento e Hospedaje|Hotel Centro Histórico|hospedaje/i.test(s)));
 });
 
 test('protected PDF receipts are archived byte-for-byte instead of losing their original content', async () => {

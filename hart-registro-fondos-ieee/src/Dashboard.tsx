@@ -1,15 +1,39 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { categoryLabel, CATEGORIES, money, type Expense } from './domain';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { categoryLabel, CATEGORIES, money, type Expense, type Lang } from './domain';
 import ExpenseForm from './ExpenseForm';
 import styles from './Hart.module.css';
+
+const EXPORT_OPTIONS: { lang: Lang; label: string; file: string }[] = [
+  { lang: 'es', label: 'Español', file: 'Rendicion_IEEE_HART_2026.xlsx' },
+  { lang: 'en', label: 'English', file: 'Expense_Report_IEEE_HART_2026.xlsx' },
+];
 
 export default function HartDashboard({ budget }: { budget: number }) {
   const [expenses, setExpenses] = useState<Expense[] | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exportingLang, setExportingLang] = useState<Lang | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const close = (e: MouseEvent | TouchEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) setExportMenuOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setExportMenuOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('touchstart', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('touchstart', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [exportMenuOpen]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -30,20 +54,56 @@ export default function HartDashboard({ budget }: { budget: number }) {
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo eliminar.'); }
   };
-  const exportFile = async () => {
-    setExporting(true);
+  const exportFile = async (opt: (typeof EXPORT_OPTIONS)[number]) => {
+    setExportMenuOpen(false);
+    setExportingLang(opt.lang);
     try {
-      const response = await fetch('/api/hart/export');
+      const response = await fetch(`/api/hart/export?lang=${opt.lang}`);
       if (!response.ok) throw new Error('No se pudo generar el Excel.');
       const url = URL.createObjectURL(await response.blob());
-      const a = document.createElement('a'); a.href = url; a.download = 'Rendicion_IEEE_HART_2026.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = opt.file;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo exportar.'); }
-    finally { setExporting(false); }
+    finally { setExportingLang(null); }
   };
+  const exporting = exportingLang !== null;
   return <main className={styles.page}>
     <header className={styles.header}>
       <div><p className={styles.eyebrow}>Travel Grant · 2026</p><h1 className={styles.title}>IEEE HART</h1><p className={styles.muted}>Tus gastos de viaje, reunidos en dólares.</p></div>
-      <button className={styles.secondary} disabled={exporting || !expenses} onClick={exportFile}>{exporting ? 'Exportando…' : 'Exportar Excel'}</button>
+      <div className={styles.exportWrap} ref={exportMenuRef}>
+        <button
+          type="button"
+          className={styles.secondary}
+          disabled={exporting || !expenses}
+          aria-haspopup="menu"
+          aria-expanded={exportMenuOpen}
+          onClick={() => setExportMenuOpen((o) => !o)}
+        >
+          {exportingLang === 'en' ? 'Traduciendo…' : exporting ? 'Exportando…' : 'Exportar Excel ▾'}
+        </button>
+        {exportMenuOpen && (
+          <div role="menu" className={styles.exportMenu}>
+            <p className={styles.exportMenuLabel}>Idioma del reporte</p>
+            {EXPORT_OPTIONS.map((opt) => (
+              <button
+                key={opt.lang}
+                type="button"
+                role="menuitem"
+                className={styles.exportMenuItem}
+                onClick={() => void exportFile(opt)}
+              >
+                <span>{opt.label}</span>
+                <span className={styles.exportMenuTag}>{opt.lang}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </header>
     {error && <p className={styles.error} role="alert">{error} {expenses ? 'Los totales mostrados pueden no estar actualizados.' : ''}</p>}
     <section className={styles.card} aria-label="Presupuesto HART">
