@@ -1,18 +1,16 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CATEGORIES, CURRENCIES, convertedUsd, money, validateExpense, type Currency, type ExpenseInput } from './domain';
-import Signature from './Signature';
+import { CATEGORIES, CURRENCIES, RESPONSABLE_HART, convertedUsd, money, validateExpense, type Currency, type ExpenseInput } from './domain';
 import ReceiptPicker from './ReceiptPicker';
 import styles from './Hart.module.css';
 
 const DRAFT = 'ieee:HART:draft:v1';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 type Fields = { id: string; fecha: string; categoria: string; proveedor: string; descripcion: string; amount: string; currency: Currency; rate: string; has_receipt: boolean; signer_name: string; rate_source: 'api' | 'manual'; rate_date: string | null };
-const fresh = (): Fields => ({ id: crypto.randomUUID(), fecha: today(), categoria: 'vuelos', proveedor: '', descripcion: '', amount: '', currency: 'USD', rate: '1', has_receipt: true, signer_name: '', rate_source: 'api', rate_date: null });
+const fresh = (): Fields => ({ id: crypto.randomUUID(), fecha: today(), categoria: 'vuelos', proveedor: '', descripcion: '', amount: '', currency: 'USD', rate: '1', has_receipt: true, signer_name: RESPONSABLE_HART.nombre, rate_source: 'api', rate_date: null });
 
 export default function ExpenseForm({ onSaved, onClose }: { onSaved: () => void; onClose: () => void }) {
   const [fields, setFields] = useState<Fields | null>(null);
-  const [signature, setSignature] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -26,6 +24,7 @@ export default function ExpenseForm({ onSaved, onClose }: { onSaved: () => void;
     try {
       const saved = JSON.parse(localStorage.getItem(DRAFT) ?? 'null');
       const initial = saved && CURRENCIES.includes(saved.currency) ? { ...fresh(), ...saved } : fresh();
+      if (!initial.signer_name?.trim()) initial.signer_name = RESPONSABLE_HART.nombre;
       manual.current = initial.rate_source === 'manual';
       setFields(initial);
     } catch { setFields(fresh()); }
@@ -73,7 +72,7 @@ export default function ExpenseForm({ onSaved, onClose }: { onSaved: () => void;
     try {
       input = validateExpense({ id: f.id, fecha: f.fecha, categoria: f.categoria, proveedor: f.proveedor, descripcion: f.descripcion,
         original_amount: Number(f.amount), original_currency: f.currency, exchange_rate: Number(f.rate),
-        has_receipt: f.has_receipt, signer_name: f.signer_name, signature,
+        has_receipt: f.has_receipt, signer_name: f.signer_name.trim() || RESPONSABLE_HART.nombre,
         rate_source: f.rate_source, rate_date: f.rate_date });
       if (f.has_receipt && !file) throw new Error('Adjunta la factura o recibo.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Revisa los datos.'); return; }
@@ -87,7 +86,7 @@ export default function ExpenseForm({ onSaved, onClose }: { onSaved: () => void;
         const upload = await fetch(data.signedUrl, { method: 'PUT', headers: { 'Content-Type': file.type, 'x-upsert': 'true' }, body: file });
         if (!upload.ok) throw new Error('No se pudo subir el archivo. Reintenta.');
       }
-      setStatus(f.has_receipt ? 'Generando comprobante y guardando…' : 'Generando declaración firmada…');
+      setStatus(f.has_receipt ? 'Generando comprobante y guardando…' : 'Generando declaración jurada…');
       const response = await fetch('/api/hart/gastos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
@@ -123,16 +122,15 @@ export default function ExpenseForm({ onSaved, onClose }: { onSaved: () => void;
       {rateNote && <p className={styles.notice}>{rateNote}</p>}
       <p className={styles.muted}><a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer" className={styles.link}>Tasas de ExchangeRate-API</a> · Actualización diaria.</p>
       <p className={styles.metric} aria-live="polite">Total: {validTotal ? money(total) : '—'}</p>
-      <label className={styles.checkbox}><input type="checkbox" checked={f.has_receipt} onChange={e => { update('has_receipt', e.target.checked); setSignature(''); setFile(null); }} />Tengo factura o recibo oficial</label>
+      <label className={styles.checkbox}><input type="checkbox" checked={f.has_receipt} onChange={e => { update('has_receipt', e.target.checked); setFile(null); }} />Tengo factura o recibo oficial</label>
       {!f.has_receipt && needsReceipt && <p role="alert" className={styles.error}>Desde 25,00 USD debes adjuntar una factura o recibo para finalizar.</p>}
       {f.has_receipt ? <ReceiptPicker onChange={setFile} /> : <>
-        <p className={styles.notice}>Para gastos inferiores a 25,00 USD se generará una declaración jurada. Al firmar declaras que este gasto corresponde a HART 2026, que no tienes comprobante y que los datos son correctos.</p>
+        <p className={styles.notice}>Para gastos inferiores a 25,00 USD se generará automáticamente una declaración jurada en PDF con tu firma digital configurada, igual que en STLC.</p>
         <label className={styles.field}>Nombre completo del declarante<input className={styles.input} required maxLength={200} value={f.signer_name} onChange={e => update('signer_name', e.target.value)} /></label>
-        <Signature onChange={setSignature} />
       </>}
-      <p className={styles.muted} style={{ margin: '18px 0' }}>Los datos se guardan como borrador en este dispositivo. Después de recargar, vuelve a adjuntar el archivo o dibujar la firma. Para finalizar necesitas conexión.</p>
+      <p className={styles.muted} style={{ margin: '18px 0' }}>Los datos se guardan como borrador en este dispositivo. Después de recargar, vuelve a adjuntar el archivo si corresponde. Para finalizar necesitas conexión.</p>
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      <button className={styles.button} type="submit" disabled={busy || rateLoading || (f.has_receipt && !file) || (!f.has_receipt && (needsReceipt || !signature))}>{busy ? status : 'Guardar gasto'}</button>
+      <button className={styles.button} type="submit" disabled={busy || rateLoading || (f.has_receipt && !file) || (!f.has_receipt && needsReceipt)}>{busy ? status : 'Guardar gasto'}</button>
       {status && <p role="status" className={styles.muted}>{status}</p>}
     </fieldset>
   </form>;

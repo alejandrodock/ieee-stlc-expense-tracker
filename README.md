@@ -53,7 +53,7 @@ En PowerShell con scripts deshabilitados, usar `npm.cmd`. Las variables siguen e
 
 Las pruebas unitarias ejecutan una migración real en PostgreSQL embebido (PGlite), preservan una fila STLC de ejemplo y validan PDF/Excel. Las pruebas de navegador requieren Chromium (`npx playwright install chromium`, o `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para usar uno ya instalado) y un build previo. Lanzan la app en el puerto 3100 con una API de almacenamiento/base de datos local en 54399. No escriben en Supabase real. `SUPABASE_URL` permite fijar una URL exclusivamente del servidor durante esas pruebas; en producción se usa normalmente `NEXT_PUBLIC_SUPABASE_URL` como antes.
 
-Variables obligatorias: `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Las opciones existentes de Google Drive y firma STLC se conservan. `HART_BUDGET_USD` es opcional: su valor predeterminado es **9000**. HART captura una firma por declaración; no reutiliza automáticamente la firma de STLC. ExchangeRate-API no necesita clave en el endpoint elegido.
+Variables obligatorias: `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`. Las opciones existentes de Google Drive y firma digital (`FIRMA_PNG_BASE64`) se conservan y se reutilizan también en las declaraciones juradas y reportes Excel de HART. `HART_BUDGET_USD` es opcional: su valor predeterminado es **9000**. ExchangeRate-API no necesita clave en el endpoint elegido.
 
 ## Migración y compatibilidad
 
@@ -97,7 +97,7 @@ Las ocho categorías cubren vuelos, alojamiento, transporte, alimentación, insc
 
 La API gratuita [ExchangeRate-API](https://www.exchangerate-api.com/docs/free) actualiza diariamente, no en tiempo real intradía. Se muestra la fecha de la cotización y la atribución exigida. La tasa es editable y queda marcada como manual al modificarla. Sin proveedor se ofrece la última tasa guardada, con fecha y aviso para revisarla, o se solicita una tasa manual. Las tasas actuales no constituyen tasas históricas del día de la compra.
 
-La regla de este módulo es **estrictamente menor de 25,00 USD** para gastos sin recibo. Desde 25,00 USD se exige un archivo válido antes de guardar. El límite se aplica al total redondeado a centavos. Sin recibo se requieren descripción, nombre completo y firma manuscrita en Canvas; el servidor genera la declaración y almacena el PDF antes de insertar el gasto. La firma es una imagen manuscrita, no una firma criptográfica certificada.
+La regla de este módulo es **estrictamente menor de 25,00 USD** para gastos sin recibo. Desde 25,00 USD se exige un archivo válido antes de guardar. El límite se aplica al total redondeado a centavos. Sin recibo se requiere descripción (el declarante queda prellenado con el responsable de fondos); el servidor genera automáticamente la declaración jurada en PDF adjuntando la firma digital configurada (`FIRMA_PNG_BASE64`) y almacena el PDF antes de insertar el gasto.
 
 La [guía pública IEEE](https://mga.ieee.org/images/files/TE_Guidelines_08.2022_volunteers_only_FINAL_08.26.22.pdf) describe documentación para gastos que exceden 25 USD. Por petición del proyecto se implementa el criterio más estricto `>= 25`. El documento generado no implica aprobación de reembolso ni sustituye la presentación oficial que corresponda.
 

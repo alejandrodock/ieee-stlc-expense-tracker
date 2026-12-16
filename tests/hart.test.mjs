@@ -15,17 +15,22 @@ export function signaturePng() {
   for (let y = 0; y < 80; y++) for (let x = 0; x < 200; x++) { const i = y * 801 + 1 + x * 4; if (Math.abs(y - (40 + 20 * Math.sin(x / 15))) < 2) { pixels[i] = 20; pixels[i + 1] = 30; pixels[i + 2] = 50; pixels[i + 3] = 255; } }
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
 }
-const base = () => ({ id: '623ca6f5-70ca-4fa7-95a0-41aec20238cc', fecha: '2026-11-13', categoria: 'alimentacion', proveedor: 'Proveedor de prueba', descripcion: 'Alimentación durante viaje HART', original_amount: 18, original_currency: 'USD', exchange_rate: 1, has_receipt: false, signer_name: 'Voluntario de prueba', signature: `data:image/png;base64,${signaturePng().toString('base64')}`, rate_source: 'manual', rate_date: null });
+const base = () => ({ id: '623ca6f5-70ca-4fa7-95a0-41aec20238cc', fecha: '2026-11-13', categoria: 'alimentacion', proveedor: 'Proveedor de prueba', descripcion: 'Alimentación durante viaje HART', original_amount: 18, original_currency: 'USD', exchange_rate: 1, has_receipt: false, signer_name: 'Ivan Alejandro Mendoza Mendoza', rate_source: 'manual', rate_date: null });
 
-test('USD 18 without receipt requires signature and produces an affidavit with an embedded image', async () => {
-  const expense = validateExpense(base());
+test('USD 18 without receipt uses stored digital signature (like STLC) and produces an affidavit with embedded image', async () => {
+  const expense = validateExpense({ ...base(), signer_name: '' });
   assert.equal(expense.amount_usd, 18);
-  const pdf = await PDFDocument.load(await buildHartPdf(expense));
+  assert.equal(expense.signer_name, 'Ivan Alejandro Mendoza Mendoza');
+  const pdf = await PDFDocument.load(await buildHartPdf(expense, undefined, { firmaPng: signaturePng() }));
   assert.equal(pdf.getSubject(), 'IEEE Expense Affidavit');
   assert.equal(pdf.getPageCount(), 1);
   assert.ok(pdf.getPage(0).node.Resources().lookup(PDFName.of('XObject')).keys().length > 0);
-  assert.throws(() => validateExpense({ ...base(), signature: '' }), /Firma/);
-  assert.throws(() => validateExpense({ ...base(), signer_name: '' }), /signer_name/);
+  // Still generates valid affidavit when no stored signature is configured
+  const pdfNoSig = await PDFDocument.load(await buildHartPdf(expense));
+  assert.equal(pdfNoSig.getSubject(), 'IEEE Expense Affidavit');
+  assert.equal(pdfNoSig.getPageCount(), 1);
+  // Rejects malformed signature strings if provided
+  assert.throws(() => validateExpense({ ...base(), signature: 'not-a-png' }), /firma/i);
 });
 test('25 USD boundary, including rounding from other currencies, cannot bypass receipts', () => {
   assert.equal(validateExpense({ ...base(), original_amount: 24.99 }).amount_usd, 24.99);

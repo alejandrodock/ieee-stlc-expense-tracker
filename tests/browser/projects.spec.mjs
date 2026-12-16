@@ -51,13 +51,9 @@ test('mobile project switch, STLC isolation, EUR receipt, USD 18 affidavit and o
   await expect(page.getByText('Desde 25,00 USD debes adjuntar')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar gasto', exact: true })).toBeDisabled();
   await page.getByLabel('Monto original', { exact: true }).fill('18');
-  await page.getByLabel('Nombre completo del declarante').fill('Voluntario de prueba');
-  const canvas = page.getByLabel('Firma de la declaración', { exact: true });
-  await canvas.scrollIntoViewIfNeeded(); const box = await canvas.boundingBox();
-  await page.mouse.move(box.x + 20, box.y + 60); await page.mouse.down();
-  for (let x = 20; x < 230; x += 5) await page.mouse.move(box.x + x, box.y + 70 + Math.sin(x / 10) * 20);
-  await page.mouse.up();
-  await expect(page.getByText('Firma capturada', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Nombre completo del declarante')).toHaveValue('Ivan Alejandro Mendoza Mendoza');
+  await expect(page.getByLabel('Firma de la declaración')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Guardar gasto', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Guardar gasto', exact: true }).click();
   await expect(page.getByRole('form', { name: 'Nuevo gasto HART' })).toHaveCount(0);
   rows = await (await request.get('/api/hart/gastos')).json();

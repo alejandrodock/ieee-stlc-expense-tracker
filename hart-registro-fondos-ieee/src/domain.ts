@@ -91,9 +91,10 @@ export function validateExpense(value: unknown): ExpenseInput & { amount_usd: nu
   };
   const proveedor = text('proveedor', 200, true);
   const descripcion = text('descripcion', 2000, !b.has_receipt);
-  const signer_name = text('signer_name', 200, !b.has_receipt);
-  const signature = typeof b.signature === 'string' ? b.signature : undefined;
-  if (!b.has_receipt && (!signature || signature.length > 750000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(signature))) throw new Error('Firma tu declaración antes de guardar.');
+  const rawSigner = text('signer_name', 200, false);
+  const signer_name = !b.has_receipt ? (rawSigner || RESPONSABLE_HART.nombre) : rawSigner;
+  const signature = typeof b.signature === 'string' && b.signature.trim() ? b.signature.trim() : undefined;
+  if (signature && (signature.length > 750000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(signature))) throw new Error('Imagen de firma inválida.');
   if (b.rate_source !== 'api' && b.rate_source !== 'manual') throw new Error('Origen de tasa inválido.');
   const rate_date = typeof b.rate_date === 'string' ? b.rate_date : null;
   if (rate_date && (rate_date.length > 40 || !Number.isFinite(Date.parse(rate_date)))) throw new Error('Fecha de tasa inválida.');

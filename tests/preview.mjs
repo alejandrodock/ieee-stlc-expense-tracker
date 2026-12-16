@@ -2,6 +2,16 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
+
+function testSignatureBase64() {
+  const crc32 = (bytes) => { let crc = -1; for (const b of bytes) { crc ^= b; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); } return (crc ^ -1) >>> 0; };
+  const chunk = (type, bytes) => { const body = Buffer.concat([Buffer.from(type), bytes]); const size = Buffer.alloc(4); size.writeUInt32BE(bytes.length); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(body)); return Buffer.concat([size, body, crc]); };
+  const header = Buffer.alloc(13); header.writeUInt32BE(120, 0); header.writeUInt32BE(40, 4); header[8] = 8; header[9] = 6;
+  const pixels = Buffer.alloc(40 * (1 + 120 * 4));
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 120; x++) { const i = y * 481 + 1 + x * 4; if (Math.abs(y - (20 + 8 * Math.sin(x / 10))) < 2) { pixels[i] = 20; pixels[i + 1] = 30; pixels[i + 2] = 50; pixels[i + 3] = 255; } }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+}
 
 const stlcId = '623ca6f5-70ca-4fa7-95a0-41aec20238cc';
 const hartId = '623ca6f5-70ca-4fa7-95a0-41aec20238cd';
@@ -73,7 +83,7 @@ await new Promise(resolve => server.listen(54399, '127.0.0.1', resolve));
 const child = spawn(process.execPath, ['--import', new URL('./preload.mjs', import.meta.url).href, '../node_modules/next/dist/bin/next', 'start', '-p', '3100', '-H', '127.0.0.1'], {
   cwd: fileURLToPath(new URL('../auto-registro-fondos-ieee', import.meta.url)), stdio: 'inherit',
   env: { ...process.env, SUPABASE_URL: 'http://127.0.0.1:54399', NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
-    GOOGLE_DRIVE_SCRIPT_URL: '', GOOGLE_DRIVE_SCRIPT_SECRET: '', GOOGLE_DRIVE_FOLDER_ID: '', FIRMA_PNG_BASE64: '', HART_BUDGET_USD: '9000', NEXT_TELEMETRY_DISABLED: '1' },
+    GOOGLE_DRIVE_SCRIPT_URL: '', GOOGLE_DRIVE_SCRIPT_SECRET: '', GOOGLE_DRIVE_FOLDER_ID: '', FIRMA_PNG_BASE64: testSignatureBase64(), HART_BUDGET_USD: '9000', NEXT_TELEMETRY_DISABLED: '1' },
 });
 const shutdown = () => { child.kill(); server.close(); };
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
