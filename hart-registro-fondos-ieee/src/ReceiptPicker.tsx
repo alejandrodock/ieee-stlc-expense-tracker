@@ -11,7 +11,7 @@ const InAppCamera = dynamic(() => import('@/components/scanner/InAppCamera'), { 
 type Attachment = { kind: 'image'; file: File } | { kind: 'pdf'; file: File; pages: number | null };
 const MAX_BYTES = 20 * 1024 * 1024;
 
-export default function ReceiptPicker({ onChange }: { onChange: (file: File | null) => void }) {
+export default function ReceiptPicker({ onChange, title = 'Comprobante (factura o recibo)' }: { onChange: (file: File | null) => void; title?: string }) {
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -71,7 +71,7 @@ export default function ReceiptPicker({ onChange }: { onChange: (file: File | nu
 
   return <section className={styles.receipt} aria-label="Comprobante HART">
     <div className={styles.rowTop}>
-      <h3>Comprobante (factura o recibo)</h3>
+      <h3>{title}</h3>
       {(attachment || pending) && <button type="button" className={styles.link} onClick={clear}>Cambiar</button>}
     </div>
     {!attachment && <div className={styles.receiptOptions}>

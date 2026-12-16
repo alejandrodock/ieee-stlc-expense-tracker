@@ -42,6 +42,35 @@ test('mobile project switch, STLC isolation, EUR receipt, USD 18 affidavit and o
   const receipt = await request.get(eur.pdf_url); expect(receipt.ok()).toBeTruthy();
   expect((await PDFDocument.load(await receipt.body())).getPageCount()).toBe(2);
 
+  // Edit the saved EUR expense: keep historical rate and receipt evidence while updating category, vendor, description and amount
+  await page.getByRole('button', { name: 'Editar gasto de Compra EUR de prueba', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Editar gasto HART' })).toBeVisible();
+  await expect(page.getByLabel('Tipo de cambio: USD por 1 EUR')).toHaveValue('1.15');
+  await expect(page.getByText('Comprobante actual conservado')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar cambios', exact: true })).toBeEnabled();
+  await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('alojamiento');
+  await page.getByLabel('Proveedor', { exact: true }).fill('Hotel EUR editado');
+  await page.getByLabel('Descripción / motivo del gasto').fill('Alojamiento editado correctamente');
+  await page.getByLabel('Monto original', { exact: true }).fill('40');
+  await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(page.getByRole('form', { name: 'Editar gasto HART' })).toHaveCount(0);
+  await expect(page.getByText('Hotel EUR editado', { exact: true })).toBeVisible();
+  rows = await (await request.get('/api/hart/gastos')).json();
+  const editedEur = rows.find(e => e.id === eur.id);
+  expect(editedEur.categoria).toBe('alojamiento');
+  expect(editedEur.proveedor).toBe('Hotel EUR editado');
+  expect(editedEur.original_amount).toBe(40);
+  expect(editedEur.exchange_rate).toBe(1.15);
+  expect(editedEur.amount_usd).toBe(46);
+  const editedPdf = await PDFDocument.load(await (await request.get(editedEur.pdf_url)).body());
+  expect(editedPdf.getPageCount()).toBe(2);
+  expect(editedPdf.getTitle()).toBe('IEEE HART 2026 - Hotel EUR editado');
+  // Cross-project PATCH isolation: HART cannot edit an STLC expense
+  const wrongHartPatch = await request.patch('/api/hart/gastos', {
+    data: { id: old[0].id, fecha: '2026-11-13', categoria: 'vuelos', proveedor: 'Intento cruzado', descripcion: '', original_amount: 10, original_currency: 'USD', exchange_rate: 1, has_receipt: true, signer_name: '', rate_source: 'api', rate_date: null },
+  });
+  expect(wrongHartPatch.status()).toBe(404);
+
   await page.getByRole('button', { name: 'Nuevo gasto' }).click();
   await page.getByLabel('Proveedor', { exact: true }).fill('Taxi HART 18 USD');
   await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('transporte');

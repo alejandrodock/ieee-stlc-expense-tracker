@@ -81,7 +81,7 @@ El selector **no es autenticación**. Se conserva el modelo de acceso existente,
 | `/hart` | Dashboard HART con presupuesto y totales USD |
 | `/api/gastos`, `/api/export` | Operaciones y Excel exclusivamente STLC |
 | `/api/comprobantes/*`, `/api/media/*`, `/galeria/*` | Enlaces STLC existentes |
-| `/api/hart/gastos` | Listar, registrar y eliminar gastos HART |
+| `/api/hart/gastos` | Listar, registrar, editar y eliminar gastos HART |
 | `/api/hart/comprobantes` | Preparar subida directa de factura o recibo |
 | `/api/hart/comprobantes/[id]` | Abrir/descargar PDF HART mediante URL firmada |
 | `/api/hart/rates?currency=EUR` | Consultar tasa a USD; también BOB y USD |

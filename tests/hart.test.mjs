@@ -4,7 +4,7 @@ import { deflateSync } from 'node:zlib';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import ExcelJS from 'exceljs';
 import { validateExpense, convertedUsd } from '../hart-registro-fondos-ieee/src/domain.ts';
-import { buildHartPdf } from '../hart-registro-fondos-ieee/src/pdf.ts';
+import { buildHartPdf, rebuildHartReceiptPdf } from '../hart-registro-fondos-ieee/src/pdf.ts';
 import { buildHartReport, hartReportFilename } from '../hart-registro-fondos-ieee/src/report.ts';
 
 function crc32(bytes) { let crc = -1; for (const b of bytes) { crc ^= b; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); } return (crc ^ -1) >>> 0; }
@@ -213,4 +213,37 @@ test('protected PDF receipts are archived byte-for-byte instead of losing their 
   const bytes = await original.save({ useObjectStreams: false });
   const expense = validateExpense({ ...base(), has_receipt: true, original_amount: 30 });
   assert.deepEqual(await buildHartPdf(expense, { bytes, mime: 'application/pdf' }), bytes);
+  assert.equal(await rebuildHartReceiptPdf(expense, bytes), null);
+});
+
+test('rebuildHartReceiptPdf refreshes cover metadata on edit while preserving attached receipt pages', async () => {
+  const original = await PDFDocument.create();
+  original.addPage();
+  original.addPage();
+  const initialExpense = validateExpense({
+    ...base(),
+    has_receipt: true,
+    categoria: 'vuelos',
+    proveedor: 'Hotel sin categorizar',
+    original_currency: 'EUR',
+    original_amount: 50,
+    exchange_rate: 1.1,
+  });
+  const initialPdfBytes = await buildHartPdf(initialExpense, { bytes: await original.save(), mime: 'application/pdf' });
+  const updatedExpense = validateExpense({
+    ...base(),
+    has_receipt: true,
+    categoria: 'alojamiento',
+    proveedor: 'Hotel Turín Actualizado',
+    descripcion: 'Tres noches corregidas',
+    original_currency: 'EUR',
+    original_amount: 60,
+    exchange_rate: 1.1,
+  });
+  const rebuiltBytes = await rebuildHartReceiptPdf(updatedExpense, initialPdfBytes);
+  assert.ok(rebuiltBytes, 'Rebuilt PDF should be generated for HART receipt PDFs');
+  const rebuilt = await PDFDocument.load(rebuiltBytes);
+  assert.equal(rebuilt.getPageCount(), 3);
+  assert.equal(rebuilt.getTitle(), 'IEEE HART 2026 - Hotel Turín Actualizado');
+  assert.equal(rebuilt.getCreator(), 'IEEE HART 2026');
 });

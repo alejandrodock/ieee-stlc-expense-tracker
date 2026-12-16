@@ -7,10 +7,16 @@ export async function POST(req: NextRequest) {
     const b = await req.json();
     if (!isUuid(b?.id) || !['image/jpeg', 'image/png', 'application/pdf'].includes(b.mime_type) || !Number.isFinite(b.size) || b.size <= 0 || b.size > MAX_RECEIPT_BYTES) return NextResponse.json({ error: 'Usa un PDF, JPG o PNG de hasta 20 MB.' }, { status: 400 });
     const client = db();
-    // A receipt for a finalized expense must never be replaced through upload preparation.
+    // Never allow touching an expense from another project; for an existing HART expense,
+    // allow upload preparation only when explicitly replacing/attaching during an edit (`replace: true`).
+    const other = await client.from('gastos').select('id').eq('project_id', 'STLC').eq('id', b.id).maybeSingle();
+    if (other.error) throw other.error;
+    if (other.data) return NextResponse.json({ error: 'Gasto HART no encontrado.' }, { status: 404 });
+
     const existing = await client.from('gastos').select('id').eq('project_id', 'HART').eq('id', b.id).maybeSingle();
     if (existing.error) throw existing.error;
-    if (existing.data) return NextResponse.json({ error: 'Gasto ya registrado.' }, { status: 409 });
+    if (existing.data && b.replace !== true) return NextResponse.json({ error: 'Gasto ya registrado.' }, { status: 409 });
+
     await ensureBucket(client);
     const { data, error } = await client.storage.from(HART_BUCKET).createSignedUploadUrl(receiptPath(b.id), { upsert: true });
     if (error || !data) throw error;

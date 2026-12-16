@@ -26,6 +26,8 @@
 .row:first-child { border-top: 0; }
 .rowTop { display: flex; justify-content: space-between; gap: 12px; }
 .link { color: #8cdccb; font-size: 13px; text-decoration: underline; }
+.linkButton { background: transparent; border: 0; padding: 0; color: #8cdccb; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.linkButton:disabled { opacity: .5; cursor: wait; }
 .category { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; font-size: 13px; }
 .fieldset { border: 0; padding: 0; min-width: 0; }
 .receipt { display: grid; gap: 14px; margin: 18px 0; min-width: 0; }
